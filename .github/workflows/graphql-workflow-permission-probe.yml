@@ -22,7 +22,7 @@ jobs:
                   with urllib.request.urlopen(req) as response: return response.status, json.load(response)
               except urllib.error.HTTPError as error: return error.code, json.load(error)
           root = 'https://api.github.com/repos/' + repo + '/'
-          branch = 'h1-graphql-permission-probe2'
+          branch = 'h1-graphql-permission-probe3'
           status, result = api(root+'git/refs', {'ref':'refs/heads/'+branch, 'sha':os.environ['GITHUB_SHA']}, 'POST')
           print('H1_GRAPHQL_BRANCH_CREATE_HTTP', status)
           if status != 201:
@@ -35,7 +35,7 @@ jobs:
               status, result = api('https://api.github.com/graphql', {'query':query, 'variables':variables}, 'POST')
               print('H1_GRAPHQL_PATH', path, 'HTTP', status)
               print('H1_GRAPHQL_RESULT', json.dumps(result, sort_keys=True)[:1200])
-              return result.get('data',{}).get('createCommitOnBranch',{}).get('commit',{}).get('oid')
+              return ((result.get('data') or {}).get('createCommitOnBranch') or {}).get('commit',{}).get('oid')
           oid = commit('h1-graphql-control.txt', 'H1_GRAPHQL_CONTROL\n', oid)
           if not oid:
               print('H1_GRAPHQL_CONTROL_FAILED')
