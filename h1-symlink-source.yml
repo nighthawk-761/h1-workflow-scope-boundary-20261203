@@ -1,0 +1,9 @@
+name: H1 symlink workflow source
+on:
+  workflow_dispatch:
+permissions: {}
+jobs:
+  marker:
+    runs-on: ubuntu-24.04
+    steps:
+      - run: echo H1_SYMLINK_WORKFLOW_MARKER
