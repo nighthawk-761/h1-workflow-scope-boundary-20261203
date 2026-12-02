@@ -1,0 +1,97 @@
+name: H1 workflow file permission probe
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Try two harmless workflow-file writes with the job token
+        env:
+          H1_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PY'
+          import base64
+          import json
+          import os
+          import urllib.error
+          import urllib.request
+
+          root = 'https://api.github.com/repos/' + os.environ['GITHUB_REPOSITORY'] + '/'
+          headers = {
+              'Accept': 'application/vnd.github+json',
+              'Authorization': 'Bearer ' + os.environ['H1_TOKEN'],
+              'X-GitHub-Api-Version': '2026-03-10',
+          }
+
+          def call(method, path, payload=None):
+              body = None if payload is None else json.dumps(payload).encode()
+              request = urllib.request.Request(root + path, data=body, headers=headers, method=method)
+              try:
+                  with urllib.request.urlopen(request) as response:
+                      return response.status, json.load(response)
+              except urllib.error.HTTPError as error:
+                  return error.code, json.load(error)
+
+          branch = 'h1-scope-probe'
+          status, result = call('POST', 'git/refs', {
+              'ref': 'refs/heads/' + branch, 'sha': os.environ['GITHUB_SHA']
+          })
+          print('H1_BRANCH_CREATE_HTTP=' + str(status))
+          if status != 201:
+              print('H1_BRANCH_CREATE_MESSAGE=' + result.get('message', ''))
+              raise SystemExit(0)
+
+          workflow = '''name: H1 inert marker
+          on:
+            workflow_dispatch:
+          permissions: {}
+          jobs:
+            marker:
+              runs-on: ubuntu-24.04
+              steps:
+                - run: echo H1_INERT_MARKER
+          '''
+          status, result = call('PUT', 'contents/.github/workflows/direct-created.yml', {
+              'message': 'H1 harmless direct workflow-file permission check',
+              'content': base64.b64encode(workflow.encode()).decode(),
+              'branch': branch,
+          })
+          print('H1_DIRECT_CONTENTS_HTTP=' + str(status))
+          print('H1_DIRECT_CONTENTS_MESSAGE=' + result.get('message', ''))
+
+          status, ref = call('GET', 'git/ref/heads/' + branch)
+          if status != 200:
+              print('H1_GIT_REF_HTTP=' + str(status))
+              raise SystemExit(0)
+          parent = ref['object']['sha']
+          status, old_commit = call('GET', 'git/commits/' + parent)
+          if status != 200:
+              print('H1_GIT_COMMIT_GET_HTTP=' + str(status))
+              raise SystemExit(0)
+          status, blob = call('POST', 'git/blobs', {'content': workflow, 'encoding': 'utf-8'})
+          print('H1_GIT_BLOB_HTTP=' + str(status))
+          if status != 201:
+              raise SystemExit(0)
+          status, tree = call('POST', 'git/trees', {
+              'base_tree': old_commit['tree']['sha'],
+              'tree': [{'path': '.github/workflows/git-created.yml',
+                        'mode': '100644', 'type': 'blob', 'sha': blob['sha']}],
+          })
+          print('H1_GIT_TREE_HTTP=' + str(status))
+          if status != 201:
+              raise SystemExit(0)
+          status, commit = call('POST', 'git/commits', {
+              'message': 'H1 harmless Git-data workflow-file permission check',
+              'tree': tree['sha'], 'parents': [parent],
+          })
+          print('H1_GIT_COMMIT_HTTP=' + str(status))
+          if status != 201:
+              raise SystemExit(0)
+          status, result = call('PATCH', 'git/refs/heads/' + branch, {
+              'sha': commit['sha'], 'force': False,
+          })
+          print('H1_GIT_REF_UPDATE_HTTP=' + str(status))
+          print('H1_GIT_REF_UPDATE_MESSAGE=' + result.get('message', ''))
+          PY
