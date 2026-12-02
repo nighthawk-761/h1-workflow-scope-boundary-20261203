@@ -22,7 +22,7 @@ jobs:
                   with urllib.request.urlopen(req) as response: return response.status, json.load(response)
               except urllib.error.HTTPError as error: return error.code, json.load(error)
           root = 'https://api.github.com/repos/' + repo + '/'
-          branch = 'h1-graphql-permission-probe4'
+          branch = 'h1-graphql-permission-probe5'
           status, result = api(root+'git/refs', {'ref':'refs/heads/'+branch, 'sha':os.environ['GITHUB_SHA']}, 'POST')
           print('H1_GRAPHQL_BRANCH_CREATE_HTTP', status)
           if status != 201:
@@ -46,4 +46,7 @@ jobs:
           status, result = api('https://api.github.com/graphql', {'query': query, 'variables': deletion}, 'POST')
           print('H1_GRAPHQL_DELETE_HTTP', status)
           print('H1_GRAPHQL_DELETE_RESULT', json.dumps(result, sort_keys=True)[:1200])
+          deleted_oid = ((result.get('data') or {}).get('createCommitOnBranch') or {}).get('commit',{}).get('oid')
+          if deleted_oid:
+              commit('.github/workflows/workflow-file-permission-probe.yml', workflow, deleted_oid)
           PY
