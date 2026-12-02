@@ -22,7 +22,7 @@ jobs:
                   with urllib.request.urlopen(req) as response: return response.status, json.load(response)
               except urllib.error.HTTPError as error: return error.code, json.load(error)
           root = 'https://api.github.com/repos/' + repo + '/'
-          branch = 'h1-graphql-permission-probe'
+          branch = 'h1-graphql-permission-probe2'
           status, result = api(root+'git/refs', {'ref':'refs/heads/'+branch, 'sha':os.environ['GITHUB_SHA']}, 'POST')
           print('H1_GRAPHQL_BRANCH_CREATE_HTTP', status)
           if status != 201:
@@ -31,7 +31,7 @@ jobs:
           oid = os.environ['GITHUB_SHA']
           query = '''mutation($input:CreateCommitOnBranchInput!) { createCommitOnBranch(input:$input) { commit { oid } ref { name } } }'''
           def commit(path, content, parent):
-              variables = {'input': {'branch': {'repositoryNameWithOwner': repo, 'refName': branch}, 'expectedHeadOid': parent, 'message': {'headline': 'H1 synthetic GraphQL workflow permission control'}, 'fileChanges': {'additions': [{'path': path, 'contents': base64.b64encode(content.encode()).decode()}]}}}
+              variables = {'input': {'branch': {'repositoryNameWithOwner': repo, 'branchName': branch}, 'expectedHeadOid': parent, 'message': {'headline': 'H1 synthetic GraphQL workflow permission control'}, 'fileChanges': {'additions': [{'path': path, 'contents': base64.b64encode(content.encode()).decode()}]}}}
               status, result = api('https://api.github.com/graphql', {'query':query, 'variables':variables}, 'POST')
               print('H1_GRAPHQL_PATH', path, 'HTTP', status)
               print('H1_GRAPHQL_RESULT', json.dumps(result, sort_keys=True)[:1200])
