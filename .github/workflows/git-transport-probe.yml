@@ -1,0 +1,33 @@
+name: H1 Git transport workflow file probe
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Try harmless workflow-file push with the job token
+        run: |
+          git config user.name h1-scope-probe
+          git config user.email h1-scope-probe@users.noreply.github.com
+          git switch -c h1-git-transport-probe
+          cat > .github/workflows/git-push-created.yml <<'EOF'
+          name: H1 inert Git transport marker
+          on:
+            workflow_dispatch:
+          permissions: {}
+          jobs:
+            marker:
+              runs-on: ubuntu-24.04
+              steps:
+                - run: echo H1_INERT_MARKER
+          EOF
+          git add .github/workflows/git-push-created.yml
+          git commit -m 'H1 harmless workflow-file push permission check'
+          if git push origin HEAD:refs/heads/h1-git-transport-probe; then
+            echo 'H1_GIT_TRANSPORT_PUSH=allowed'
+          else
+            echo 'H1_GIT_TRANSPORT_PUSH=denied'
+          fi
