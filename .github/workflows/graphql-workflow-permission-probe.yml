@@ -1,0 +1,45 @@
+name: H1 GraphQL workflow-file permission probe
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Compare ordinary and workflow-path GraphQL commits
+        env:
+          H1_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PY'
+          import base64, json, os, urllib.error, urllib.request
+          repo = os.environ['GITHUB_REPOSITORY']
+          headers = {'Accept':'application/vnd.github+json', 'Authorization':'Bearer '+os.environ['H1_TOKEN'], 'X-GitHub-Api-Version':'2026-03-10'}
+          def api(url, body=None, method='GET'):
+              data = None if body is None else json.dumps(body).encode()
+              req = urllib.request.Request(url, data=data, headers=headers, method=method)
+              try:
+                  with urllib.request.urlopen(req) as response: return response.status, json.load(response)
+              except urllib.error.HTTPError as error: return error.code, json.load(error)
+          root = 'https://api.github.com/repos/' + repo + '/'
+          branch = 'h1-graphql-permission-probe'
+          status, result = api(root+'git/refs', {'ref':'refs/heads/'+branch, 'sha':os.environ['GITHUB_SHA']}, 'POST')
+          print('H1_GRAPHQL_BRANCH_CREATE_HTTP', status)
+          if status != 201:
+              print('H1_GRAPHQL_BRANCH_CREATE_MESSAGE', result.get('message'))
+              raise SystemExit(1)
+          oid = os.environ['GITHUB_SHA']
+          query = '''mutation($input:CreateCommitOnBranchInput!) { createCommitOnBranch(input:$input) { commit { oid } ref { name } } }'''
+          def commit(path, content, parent):
+              variables = {'input': {'branch': {'repositoryNameWithOwner': repo, 'refName': branch}, 'expectedHeadOid': parent, 'message': {'headline': 'H1 synthetic GraphQL workflow permission control'}, 'fileChanges': {'additions': [{'path': path, 'contents': base64.b64encode(content.encode()).decode()}]}}}
+              status, result = api('https://api.github.com/graphql', {'query':query, 'variables':variables}, 'POST')
+              print('H1_GRAPHQL_PATH', path, 'HTTP', status)
+              print('H1_GRAPHQL_RESULT', json.dumps(result, sort_keys=True)[:1200])
+              return result.get('data',{}).get('createCommitOnBranch',{}).get('commit',{}).get('oid')
+          oid = commit('h1-graphql-control.txt', 'H1_GRAPHQL_CONTROL\n', oid)
+          if not oid:
+              print('H1_GRAPHQL_CONTROL_FAILED')
+              raise SystemExit(0)
+          workflow = 'name: H1 inert GraphQL marker\non:\n  workflow_dispatch:\npermissions: {}\njobs:\n  marker:\n    runs-on: ubuntu-24.04\n    steps:\n      - run: echo H1_INERT_GRAPHQL_MARKER\n'
+          commit('.github/workflows/graphql-created.yml', workflow, oid)
+          PY
